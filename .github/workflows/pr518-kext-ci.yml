@@ -1,0 +1,74 @@
+name: PR 518 kext CI
+
+on:
+  push:
+    branches:
+      - pr518-kext-ci
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Record source revision
+        run: |
+          mkdir -p dist
+          git rev-parse HEAD | tee dist/SOURCE_COMMIT.txt
+          git diff --stat a414375505fa3b014be32f8fca31b5bbfdf9f10f..HEAD \
+            | tee dist/SOURCE_DIFF_STAT.txt
+
+      - name: Install MacKernelSDK
+        run: |
+          git clone --depth=1 https://github.com/acidanthera/MacKernelSDK.git
+          git -C MacKernelSDK rev-parse HEAD | tee dist/MACKERNELSDK_COMMIT.txt
+
+      - name: Build IntelBluetoothFirmware
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project IntelBluetoothFirmware.xcodeproj \
+            -target IntelBluetoothFirmware \
+            -configuration Release \
+            ARCHS=x86_64 \
+            MODULE_VERSION=2.5.4-pr518 \
+            build 2>&1 | tee dist/xcodebuild-release.log
+
+      - name: Package and inspect kext
+        shell: bash
+        run: |
+          set -euo pipefail
+          kext="build/Release/IntelBluetoothFirmware.kext"
+          test -d "$kext"
+
+          /usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleIdentifier' \
+            -c 'Print :CFBundleVersion' \
+            -c 'Print :OSBundleCompatibleVersion' \
+            "$kext/Contents/Info.plist" \
+            | tee dist/KEXT_IDENTITY.txt
+
+          file "$kext/Contents/MacOS/IntelBluetoothFirmware" \
+            | tee dist/KEXT_ARCHITECTURE.txt
+
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$kext" \
+            dist/IntelBluetoothFirmware-2.5.4-pr518.kext.zip
+
+          shasum -a 256 \
+            dist/IntelBluetoothFirmware-2.5.4-pr518.kext.zip \
+            > dist/SHA256SUMS.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IntelBluetoothFirmware-2.5.4-pr518
+          path: dist/
+          if-no-files-found: error
