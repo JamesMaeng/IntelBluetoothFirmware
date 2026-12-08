@@ -21,6 +21,7 @@ jobs:
         run: |
           mkdir -p dist
           git rev-parse HEAD | tee dist/SOURCE_COMMIT.txt
+          git fetch --depth=1 origin a414375505fa3b014be32f8fca31b5bbfdf9f10f
           git diff --stat a414375505fa3b014be32f8fca31b5bbfdf9f10f..HEAD \
             | tee dist/SOURCE_DIFF_STAT.txt
 
@@ -51,7 +52,6 @@ jobs:
           /usr/libexec/PlistBuddy \
             -c 'Print :CFBundleIdentifier' \
             -c 'Print :CFBundleVersion' \
-            -c 'Print :OSBundleCompatibleVersion' \
             "$kext/Contents/Info.plist" \
             | tee dist/KEXT_IDENTITY.txt
 
